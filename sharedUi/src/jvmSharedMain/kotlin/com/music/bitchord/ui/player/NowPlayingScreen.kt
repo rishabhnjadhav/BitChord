@@ -241,6 +241,35 @@ private val THUMB_SIZE = 54.dp
 private val HEADER_HEIGHT = 60.dp
 private val ART_TITLE_GAP = 20.dp
 
+/**
+ * How far the full-bleed artwork's foot is nudged down from its centred slot.
+ *
+ * The banner is pinned to the top edge and runs down to the credits, so moving
+ * the block down lets the cover sit a touch lower over the deck instead of
+ * hugging the status bar. The width is still the player's own — nothing is
+ * scaled down to make the room — only the banner's foot reaches further down.
+ * The card player (the setting off) keeps its own centring untouched.
+ */
+private val FULL_BLEED_ART_DROP = 12.dp
+
+/**
+ * The full-bleed player's darker, more compact lower half.
+ *
+ * Full-screen artwork already gives the eye its large surface, so the deck
+ * under it can sit tighter than the card player's — Apple Music's proportions
+ * rather than a sleeve that has to hold its own against the picture. Applied
+ * only while the full-bleed setting is on; the card player keeps the original
+ * gaps and sizes.
+ */
+private val COMPACT_ART_TITLE_GAP = 14.dp
+private val COMPACT_ART_BOX_BOTTOM_PAD = 12.dp
+private val COMPACT_LYRIC_SLOT_PADDING = 4.dp
+private val COMPACT_TRANSPORT_GAP_TOP = 4.dp
+private val COMPACT_TRANSPORT_GAP_BOTTOM = 8.dp
+private val COMPACT_VOLUME_GAP = 4.dp
+private val COMPACT_DECK_BOTTOM_PAD = 10.dp
+private val COMPACT_CONTROL_SPREAD_MAX = 8.dp
+
 /** How much lower the sleeve's foot (stats, Best Part) sits over full-screen art than on the card. */
 private val BANNER_FOOT_DROP = 26.dp
 /**
@@ -1041,11 +1070,19 @@ fun NowPlayingScreen(
     val hideVolumeBar by PlayerSettings.hideVolumeBar.collectAsStateWithLifecycle()
     val hidePlayerHandle by PlayerSettings.hidePlayerHandle.collectAsStateWithLifecycle()
     val disableBlendEffects by PlayerSettings.disableBlendEffects.collectAsStateWithLifecycle()
+    val fullBleedArt by PlayerSettings.fullBleedArtwork.collectAsStateWithLifecycle()
     // The lyric slot above the scrubber: the tallest line it holds — titleMedium's
     // own line box — and the 4dp each of them is padded by above and below.
+    // Full-bleed artwork runs the whole deck tighter, so the preview keeps only
+    // the smaller breathing room its line actually needs.
+    val lyricSlotPadding = if (fullBleedArt) {
+        COMPACT_LYRIC_SLOT_PADDING
+    } else {
+        8.dp
+    }
     val lyricSlotHeight = with(density) {
         MaterialTheme.typography.titleMedium.lineHeight.takeIf { it.isSpecified }?.toDp() ?: 24.dp
-    } + 8.dp
+    } + lyricSlotPadding
     val hideSongStatus by PlayerSettings.hideSongStatus.collectAsStateWithLifecycle()
 
     // Animated cover art: the looping video some labels publish alongside a
@@ -1061,7 +1098,6 @@ fun NowPlayingScreen(
     // to it, in place of the full-width box at the video's shape.
     val squareVideo = videoMode && VideoThumbnails.square
     val fullCanvasWindow = playerFillsWindow(windowWidth)
-    val fullBleedArt by PlayerSettings.fullBleedArtwork.collectAsStateWithLifecycle()
     val sessionCanvas = rememberCanvasArtwork(song)?.takeUnless { videoMode }
         ?.nowPlayingRendition(fullCanvasWindow)
     val coverEntry = remember(song.videoId, song.queueEntryId, queue, queueIndex) {
@@ -1080,6 +1116,25 @@ fun NowPlayingScreen(
     // that asked: the queue can move on to a song while it is still sideways.
     var fullscreenRequested by remember { mutableStateOf(false) }
     val sideways = landscapePlayerAvailable(windowWidth, windowHeight)
+    // The portrait player's tighter, full-bleed treatment. Landscape has its own
+    // compact columns and doesn't run the artwork to the window's edges, so the
+    // setting leaves that shape exactly as it was.
+    val compactFullBleedPlayer = fullBleedArt && !sideways
+    // The one place the two layouts' gaps diverge. The portrait sleeve and the
+    // queue's viewport both measure past them, so they are named once here.
+    val portraitArtTitleGap = if (compactFullBleedPlayer) COMPACT_ART_TITLE_GAP else ART_TITLE_GAP
+    val portraitArtBoxBottomPad = if (compactFullBleedPlayer) {
+        COMPACT_ART_BOX_BOTTOM_PAD
+    } else {
+        18.dp
+    }
+    // The shift itself belongs to windows where full-bleed actually happens: a
+    // phone-width player, with a still cover rather than a video in its slot.
+    val fullBleedArtDrop = if (fullBleedArt && playerFillsWindow(windowWidth) && !videoMode) {
+        FULL_BLEED_ART_DROP
+    } else {
+        0.dp
+    }
     val artworkGate = autoMixArtworkGate()
     val canvasPair = rememberAutoMixCanvasPair(coverEntry, queue, isPlaying, sideways, fullCanvasWindow, fullBleedArt, artworkGate)
     val pair = canvasPair.visual?.takeIf { artworkGate.allows(it.generation) && it.contains(coverEntry) }
@@ -1938,6 +1993,7 @@ fun NowPlayingScreen(
             onOpenOutput = openAudioOutput,
             onListenTogether = onListenTogether,
             onOpenListenTogetherMembers = openListenTogetherMembers,
+            compact = compactFullBleedPlayer,
         )
         // Keep the current output caption visible in every state, except on
         // a phone on its side: its left column is only a phone's width tall,
@@ -3357,7 +3413,7 @@ fun NowPlayingScreen(
                             .weight(1f)
                             .widthIn(max = PLAYER_MAX_WIDTH)
                             .fillMaxWidth()
-                            .padding(top = ART_BOX_TOP_PAD, bottom = 18.dp),
+                            .padding(top = ART_BOX_TOP_PAD, bottom = portraitArtBoxBottomPad),
                     ) {
                         if (spotifyCanvasPresentation && playerDeckSettledOpen &&
                             maxHeight != spotifyCanvasExpandedTopHeight
@@ -3387,19 +3443,19 @@ fun NowPlayingScreen(
                         // over once the credits row and the gap above it have had
                         // theirs. Sizing it off the width alone is what pushed the
                         // credits down across the scrubber on anything but a phone.
-                        val wantArt = minOf(maxWidth, roomy - ART_TITLE_GAP - HEADER_HEIGHT)
+                        val wantArt = minOf(maxWidth, roomy - portraitArtTitleGap - HEADER_HEIGHT)
                         // Held to what the box has actually got, for the single frame it
                         // takes the gaps below to catch up with a change in their own
                         // height: a sleeve a few dp under for one frame is a better
                         // failure than a credits row overhanging the lyric strip.
-                        val fullArt = minOf(wantArt, maxHeight - ART_TITLE_GAP - HEADER_HEIGHT)
+                        val fullArt = minOf(wantArt, maxHeight - portraitArtTitleGap - HEADER_HEIGHT)
                             .coerceAtLeast(THUMB_SIZE)
                         // What's left over once the sleeve, the gap and the credits have
                         // had theirs. A few dp on a phone; the better part of a
                         // centimetre on anything taller, and since the group is centred,
                         // half of it used to land between the credits and the lyric strip
                         // as one wide hole in the middle of the controls.
-                        val slack = (roomy - wantArt - ART_TITLE_GAP - HEADER_HEIGHT)
+                        val slack = (roomy - wantArt - portraitArtTitleGap - HEADER_HEIGHT)
                             .coerceAtLeast(0.dp)
                         // Handed to the two gaps around the transport row instead, which
                         // is where a tall screen should be doing its breathing.
@@ -3437,10 +3493,15 @@ fun NowPlayingScreen(
                         // The panels asked about first, so a collapse on its way in
                         // — whose sleeve leaves rest on its first frame — isn't
                         // listened for here at all.
+                        val controlSpreadMax = if (compactFullBleedPlayer) {
+                            COMPACT_CONTROL_SPREAD_MAX
+                        } else {
+                            CONTROL_GAP_SPREAD_MAX
+                        }
                         if (!lyricsOpen && !queueOpen && !queueDragging && collapseAtRest && controlDeckIsMeasured) {
                             val target = with(density) {
                                 val half = slack
-                                    .coerceAtMost(CONTROL_GAP_SPREAD_MAX * 2)
+                                    .coerceAtMost(controlSpreadMax * 2)
                                     .toPx()
                                     .div(2f)
                                     .roundToInt()
@@ -3467,9 +3528,13 @@ fun NowPlayingScreen(
                         // Artwork and the title row travel together as one block, so
                         // the pair sits centred while the queue is closed — in whatever
                         // the controls couldn't take, which on all but the tallest
-                        // screens is nothing.
-                        val groupTop = (maxHeight - fullArt - ART_TITLE_GAP - HEADER_HEIGHT)
+                        // screens is nothing. Full-bleed artwork then takes its small
+                        // downward nudge, limited to the room the block actually has so
+                        // it can never push the credits past the deck.
+                        val centeredGroupTop = (maxHeight - fullArt - portraitArtTitleGap - HEADER_HEIGHT)
                             .coerceAtLeast(0.dp) / 2
+                        val artDrop = fullBleedArtDrop.coerceAtMost(centeredGroupTop)
+                        val groupTop = centeredGroupTop + artDrop
                         // Functions of the collapse, called at placement and measure
                         // — see [p]. Composition never reads them.
                         fun artSize(): Dp = lerp(fullArt, THUMB_SIZE, p())
@@ -3478,7 +3543,7 @@ fun NowPlayingScreen(
                         // player and has to be centred in it; collapsed, it belongs
                         // hard against the left edge with the credits beside it.
                         fun artStart(): Dp = lerp((maxWidth - fullArt) / 2, 0.dp, p())
-                        fun regularTitleTop(): Dp = lerp(groupTop + fullArt + ART_TITLE_GAP, 0.dp, p())
+                        fun regularTitleTop(): Dp = lerp(groupTop + fullArt + portraitArtTitleGap, 0.dp, p())
                         // Once Spotify's control deck has left, keep the only remaining
                         // player chrome against the bottom edge instead of stranding it
                         // where the artwork's title normally sits near mid-screen.
@@ -3511,7 +3576,7 @@ fun NowPlayingScreen(
                         // screen's top and this box's own top is fixed padding, so it
                         // can simply be added back up rather than measured.
                         val bannerBottom = statusBarTop + topStrip + ART_BOX_TOP_PAD +
-                            groupTop + fullArt + ART_TITLE_GAP / 2
+                            groupTop + fullArt + portraitArtTitleGap / 2
                         // Frozen while lyrics are up. The controls now retain their full
                         // footprint across the transition, so this answer is identical
                         // on both sides; avoiding writes during the panel keeps the
@@ -4467,7 +4532,7 @@ fun NowPlayingScreen(
                         // Gone with [queueOpen], as the lyrics are with theirs, rather
                         // than a frame later when the sleeve first moves: listening
                         // for that frame was a recomposition on it.
-                        val queueContentHeight = (queueHostHeight - ART_BOX_TOP_PAD - 18.dp)
+                        val queueContentHeight = (queueHostHeight - ART_BOX_TOP_PAD - portraitArtBoxBottomPad)
                             .coerceAtLeast(0.dp)
                         val queueDeckInset = (queueContentHeight - maxHeight).coerceAtLeast(0.dp)
                         val queuePanelVisible = !lyricsOpen &&
@@ -4680,12 +4745,27 @@ fun NowPlayingScreen(
                             onPrevious = onPrevious,
                             onPlayPause = onPlayPause,
                             onNext = onNext,
+                            compact = compactFullBleedPlayer,
                             animationsActive = !lyricPicker.picking &&
                                 (!lyricsOpen || lyricsControlsOpen) &&
                                 (!queueOpen || queueControlsOpen) &&
                                 (!spotifyCanvasPresentation || spotifyCanvasControlsOpen || mixing),
                         )
                     }
+                    // Full-bleed artwork gets the tighter Apple Music-style deck:
+                    // the transport sits closer to the seek bar and the bottom row,
+                    // and the empty air under the actions is handed back to the art.
+                    val transportGapTop = if (compactFullBleedPlayer) {
+                        COMPACT_TRANSPORT_GAP_TOP
+                    } else {
+                        8.dp
+                    }
+                    val transportGapBottom = if (compactFullBleedPlayer) {
+                        COMPACT_TRANSPORT_GAP_BOTTOM
+                    } else {
+                        12.dp
+                    }
+                    val volumeGap = if (compactFullBleedPlayer) COMPACT_VOLUME_GAP else 6.dp
                     if (!hideVolumeBar) {
                         // The transport rides midway between the two blocks it
                         // separates: the scrubber above it, and the volume bar and
@@ -4693,9 +4773,9 @@ fun NowPlayingScreen(
                         // as one. Both of its own gaps take half the spread, so on a
                         // tall screen it holds the centre rather than drifting up
                         // under the seek bar.
-                        Spacer(Modifier.height(8.dp + controlSpread / 2))
+                        Spacer(Modifier.height(transportGapTop + controlSpread / 2))
                         transport()
-                        Spacer(Modifier.height(12.dp + controlSpread / 2))
+                        Spacer(Modifier.height(transportGapBottom + controlSpread / 2))
                         VolumeRow(
                             value = { volume.level.value },
                             onValueChange = onVolumeChange,
@@ -4703,7 +4783,7 @@ fun NowPlayingScreen(
                         )
                         // The volume slider already has 13dp below its drawn track.
                         // Balance that invisible inset with the caption gap below the icons.
-                        Spacer(Modifier.height(6.dp))
+                        Spacer(Modifier.height(volumeGap))
                     } else {
                         // No volume bar: the transport centres itself in the whole run
                         // between the scrubber and the bottom row instead. The run is
@@ -4712,7 +4792,8 @@ fun NowPlayingScreen(
                         // The scrubber draws its times 9dp above their slot, which
                         // leaves that much more visible room above; half of it moves
                         // from the top gap to the bottom one.
-                        val run = 8.dp + 12.dp + 6.dp + controlSpread + VOLUME_ROW_HEIGHT
+                        val run = transportGapTop + transportGapBottom + volumeGap +
+                            controlSpread + VOLUME_ROW_HEIGHT
                         val lift = SCRUBBER_LABEL_LIFT / 2
                         Spacer(Modifier.height(run / 2 - lift))
                         transport()
@@ -4720,7 +4801,11 @@ fun NowPlayingScreen(
                     }
 
                     playerActions()
-                    Spacer(Modifier.height(18.dp))
+                    Spacer(
+                        Modifier.height(
+                            if (compactFullBleedPlayer) COMPACT_DECK_BOTTOM_PAD else 18.dp,
+                        ),
+                    )
                     }
                     }
                     }

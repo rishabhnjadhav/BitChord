@@ -642,8 +642,9 @@ private const val GLASS_FLAT_ALPHA = 0.72f
 /**
  * Previous, play/pause, next.
  *
- * [compact] is the landscape player on a phone, where the portrait player's
- * 100dp play target is a third of the window's height on its own.
+ * [compact] is the landscape player on a phone — where the portrait player's
+ * 100dp play target is a third of the window's height on its own — and the
+ * portrait player's full-bleed deck, whose artwork already carries the screen.
  */
 @Composable
 internal fun TransportRow(
@@ -792,22 +793,31 @@ internal fun PlayerActionRow(
     onListenTogether: () -> Unit,
     /** Opens [ListenTogetherMembersSheet] rather than settings directly. */
     onOpenListenTogetherMembers: () -> Unit,
+    /**
+     * Draw the row a touch smaller and tighter. Full-bleed artwork on the
+     * portrait player uses this so the actions sit under a compact Apple
+     * Music-style deck; every other player keeps the original 44dp row.
+     */
+    compact: Boolean = false,
 ) {
     val showPartyButton by PlayerSettings.showListenTogetherButton.collectAsStateWithLifecycle()
     val inParty = rememberPartyBadge().inParty
     // Just the output glyph in the middle.
-    val compact = !showPartyButton && !inParty
+    val outputOnly = !showPartyButton && !inParty
+    val actionSize = bottomActionSize(compact)
+    val iconSize = bottomIconSize(compact)
+    val activeTileSize = bottomActiveTileSize(compact)
     BoxWithConstraints(Modifier.fillMaxWidth()) {
         // Keep the original output/party spacing and the closer inset for a
         // lone output glyph. Only party visibility changes the spacing now.
-        val edgeInset = ((maxWidth - BOTTOM_ACTION_SIZE * 2 - pillWidth(3)) / 4).coerceAtLeast(0.dp)
-        val compactInset = ((maxWidth - BOTTOM_ACTION_SIZE * 2 - pillWidth(2)) / 4).coerceAtLeast(0.dp)
+        val edgeInset = ((maxWidth - actionSize * 2 - pillWidth(3)) / 4).coerceAtLeast(0.dp)
+        val compactInset = ((maxWidth - actionSize * 2 - pillWidth(2)) / 4).coerceAtLeast(0.dp)
         val closeIn = compactInset - edgeInset
         // Held as State and read only in the glyphs' placement, so the slide
         // re-places two glyphs a frame rather than recomposing and remeasuring
         // the row — the capsule's own animation included — on every one.
         val compactness = animateFloatAsState(
-            targetValue = if (compact) 1f else 0f,
+            targetValue = if (outputOnly) 1f else 0f,
             // In step with the capsule's own width change.
             animationSpec = tween(220),
             label = "actionRowCompact",
@@ -829,12 +839,16 @@ internal fun PlayerActionRow(
                     onClick = onToggleLyrics,
                     highlighted = lyricsOpen,
                     vibrant = true,
+                    size = actionSize,
+                    iconSize = iconSize,
+                    activeTileSize = activeTileSize,
                 )
             }
             OutputPartyPill(
                 onOutput = onOpenOutput,
                 onParty = onListenTogether,
                 onOpenMembers = onOpenListenTogetherMembers,
+                compact = compact,
             )
             val (badgeIcon, badgeStatus) = when {
                 repeatMode == RepeatModes.ONE -> BitChordIcons.QueueRepeatOne to Res.string.repeat_one
@@ -869,6 +883,9 @@ internal fun PlayerActionRow(
                     vibrant = true,
                     statusDescription = if (!queueOpen && badgeStatus != null) stringResource(badgeStatus) else null,
                     blendInParent = blendInParent,
+                    size = actionSize,
+                    iconSize = iconSize,
+                    activeTileSize = activeTileSize,
                 )
                 if (badgeIcon != null) {
                     // Draw above the selected cut-out, not into it. This overlay
@@ -1374,16 +1391,28 @@ private val PLAYER_PRESS_CIRCLE_DIAMETER = 60.dp
 private const val PLAYER_SKIP_HEIGHT_SCALE = 0.85f
 
 private val BOTTOM_ACTION_SIZE = 44.dp
+private val BOTTOM_ACTION_SIZE_COMPACT = 40.dp
 
 /** What the lyrics and queue glyphs are drawn at inside [BOTTOM_ACTION_SIZE]. */
 private val BOTTOM_ICON_SIZE = 26.dp
+private val BOTTOM_ICON_SIZE_COMPACT = 24.dp
 
 /**
  * The lit lyrics/queue disc: the glyph fills about three quarters of it, and
  * the tint lets the artwork still colour it.
  */
 private val BOTTOM_ACTIVE_TILE_SIZE = 35.dp
+private val BOTTOM_ACTIVE_TILE_SIZE_COMPACT = 32.dp
 private const val BOTTOM_ACTIVE_TILE_ALPHA = 0.62f
+
+private fun bottomActionSize(compact: Boolean): Dp =
+    if (compact) BOTTOM_ACTION_SIZE_COMPACT else BOTTOM_ACTION_SIZE
+
+private fun bottomIconSize(compact: Boolean): Dp =
+    if (compact) BOTTOM_ICON_SIZE_COMPACT else BOTTOM_ICON_SIZE
+
+private fun bottomActiveTileSize(compact: Boolean): Dp =
+    if (compact) BOTTOM_ACTIVE_TILE_SIZE_COMPACT else BOTTOM_ACTIVE_TILE_SIZE
 
 /**
  * One half of the output capsule — wider than it is tall, so the capsule reads
@@ -1443,11 +1472,12 @@ private fun pillWidth(segments: Int): Dp =
 @Composable
 private fun Pill(
     modifier: Modifier = Modifier,
+    height: Dp = BOTTOM_ACTION_SIZE,
     content: @Composable RowScope.() -> Unit,
 ) {
     Row(
         modifier = modifier
-            .height(BOTTOM_ACTION_SIZE)
+            .height(height)
             .clip(CircleShape)
             .background(Color.White.copy(alpha = 0.12f))
             .animateContentSize(
@@ -1489,30 +1519,40 @@ private fun OutputPartyPill(
     onParty: () -> Unit,
     /** Who's in it, before the settings page — see [ListenTogetherMembersSheet]. */
     onOpenMembers: () -> Unit,
+    compact: Boolean = false,
 ) {
     val badge = rememberPartyBadge()
     val shown by PlayerSettings.showListenTogetherButton.collectAsStateWithLifecycle()
     val output = rememberOutputGlyph()
+    val actionSize = bottomActionSize(compact)
+    val iconSize = bottomIconSize(compact)
+    val activeTileSize = bottomActiveTileSize(compact)
+    // Scale the output glyph with the capsule, keeping its optical relationship
+    // to the other sizes rather than snapping it to a flat compact size.
+    val glyphScale = actionSize.value / BOTTOM_ACTION_SIZE.value
     // Party half hidden only outside a party: once in one, this is the way to
     // who's in it. Without it the output glyph stands alone, drawn like the
     // lyrics and queue glyphs either side rather than as half a capsule.
     if (!shown && !badge.inParty) {
         BottomGlyph(
             icon = output.icon,
-            iconSize = output.size * (BOTTOM_ICON_SIZE / PILL_OUTPUT_SIZE),
+            iconSize = output.size * (iconSize / PILL_OUTPUT_SIZE),
             contentDescription = stringResource(Res.string.audio_output),
             onClick = onOutput,
             vibrant = true,
+            size = actionSize,
+            activeTileSize = activeTileSize,
         )
         return
     }
-    Pill {
+    Pill(height = actionSize) {
         PillSegment(
             icon = output.icon,
-            iconSize = output.size,
+            iconSize = output.size * glyphScale,
             contentDescription = stringResource(Res.string.audio_output),
             onClick = onOutput,
             vibrant = true,
+            height = actionSize,
         )
         PillDivider()
         PillSegment(
@@ -1520,7 +1560,7 @@ private fun OutputPartyPill(
             // the height of Headphones and wider than the segment holding it,
             // so the two halves of the capsule never looked like a pair.
             icon = Icons.Rounded.Person,
-            iconSize = PILL_PARTY_SIZE,
+            iconSize = PILL_PARTY_SIZE * glyphScale,
             // The count is here and nowhere else: spoken, it is the whole
             // point of the control; drawn, it would cost the capsule its
             // symmetry for something the caption below already implies.
@@ -1535,6 +1575,7 @@ private fun OutputPartyPill(
             onClick = if (badge.inParty) onOpenMembers else onParty,
             highlighted = badge.inParty,
             trailingLabel = badge.members.takeIf { badge.inParty }?.toString(),
+            height = actionSize,
         )
     }
 }
@@ -1601,6 +1642,8 @@ private fun PillSegment(
     tapWindowMs: Long = 0L,
     /** Per-segment override — see [OutputPartyPill]'s three-up capsule. */
     width: Dp = PILL_SEGMENT_WIDTH,
+    /** The capsule's own height, so a compact pill and its segments match. */
+    height: Dp = BOTTOM_ACTION_SIZE,
     /** See [BottomGlyph], where the same flag means the same thing. */
     vibrant: Boolean = false,
 ) {
@@ -1610,7 +1653,7 @@ private fun PillSegment(
     Box(
         modifier = Modifier
             .width(width)
-            .height(BOTTOM_ACTION_SIZE)
+            .height(height)
             // Round the highlight and both fades, not inside them — see [CircleGlyph].
             .additiveChrome(chrome && !vibrant)
             .background(if (highlighted) Color.White.copy(alpha = 0.14f) else Color.Transparent)
@@ -1804,6 +1847,10 @@ private fun BottomGlyph(
     haptic: Haptic = Haptic.Tap,
     label: String? = null,
     iconSize: Dp = BOTTOM_ICON_SIZE,
+    /** The whole touch box; the full-bleed deck's compact row asks for less. */
+    size: Dp = BOTTOM_ACTION_SIZE,
+    /** The lit disc behind a highlighted glyph. */
+    activeTileSize: Dp = BOTTOM_ACTIVE_TILE_SIZE,
     /**
      * Shortest gap between taps that both reach [onClick]. A tap inside the
      * window of the last one is dropped whole — haptic included, so a swallowed
@@ -1829,7 +1876,7 @@ private fun BottomGlyph(
     val tileColor = if (tileDodged) brightRowInk() else chromeWhite(BOTTOM_ACTIVE_TILE_ALPHA)
     Box(
         modifier = Modifier
-            .size(BOTTOM_ACTION_SIZE)
+            .size(size)
             // Lit: a circular fill with the glyph cut out of it, the
             // artwork showing through. The glyph is drawn first and the tile over
             // it with SrcOut, which keeps the tile only where the glyph is not.
@@ -1849,7 +1896,7 @@ private fun BottomGlyph(
                             drawContent()
                             drawCircle(
                                 color = tileColor,
-                                radius = BOTTOM_ACTIVE_TILE_SIZE.toPx() / 2f,
+                                radius = activeTileSize.toPx() / 2f,
                                 blendMode = BlendMode.SrcOut,
                             )
                         }
