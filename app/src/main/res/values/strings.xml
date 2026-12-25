@@ -399,8 +399,10 @@
     <string name="player_theme_default">Default</string>
     <string name="player_theme_legacy">Legacy</string>
     <string name="player_theme_simple">Simple</string>
+    <string name="player_theme_compact">Compact</string>
     <string name="player_theme_default_subtitle">The cover\'s own colours carry on below it</string>
     <string name="player_theme_simple_subtitle">A soft blur of the cover behind the whole player</string>
+    <string name="player_theme_compact_subtitle">A compact, Octave-inspired player layout</string>
     <string name="player_theme_legacy_subtitle">Brings back the drifting colour blobs behind the player from v1.5</string>
     <string name="animated_cover_art">Animated cover art</string>
     <string name="artist_signatures">Artist signatures</string>

@@ -37,6 +37,9 @@ enum class PlayerTheme {
 
     /** The cover blurred across the whole screen, as the lyrics and queue are. */
     SIMPLE,
+
+    /** Compact, Octave-inspired player layout. */
+    COMPACT,
 }
 
 /** The surface that was last open inside the expanded player. */
