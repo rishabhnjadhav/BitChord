@@ -7430,56 +7430,23 @@ class PlaybackService : MediaLibraryService() {
 
     private fun currentSourceName(mediaId: String?, mediaItem: MediaItem?): String? {
         val id = mediaId ?: return null
-        if (isLocalPlayback(id, mediaItem)) {
-            return "Local Storage"
-        }
-
-        // 1. Forced upgrade stream on active playback URI
         val uri = mediaItem?.localConfiguration?.uri
-        if (uri != null) {
-            QualityUpgrade.forcedStream(uri)?.let { upgraded ->
-                val name = upgraded.sourceConfigId?.let { SourceRegistry.config(it)?.displayName }
-                if (!name.isNullOrBlank()) return name
-            }
+        val activeStream = StreamChoice.of(id)?.let { serving ->
+            StreamChoiceSource(
+                sourceConfigId = serving.sourceConfigId,
+                substituted = StreamChoice.isSubstitute(id),
+            )
         }
-
-        // 2. Exact recorded source for this media item
-        val exactRecorded = NerdStats.exactSourceFor(id)
-        if (!exactRecorded.isNullOrBlank()) return exactRecorded
-
-        // 3. Source-backed track key (e.g. src:<configId>::<trackId>)
-        val sourceTrack = SourceRegistry.parseTrackKey(id)
-        if (sourceTrack != null) {
-            val config = SourceRegistry.config(sourceTrack.first)
-            if (config != null) return config.displayName
-            return "Unknown"
-        }
-
-        // 4. Stream substitution (e.g. YouTube substituted by addon)
-        StreamChoice.of(id)?.let { serving ->
-            val name = serving.sourceConfigId?.let { SourceRegistry.config(it)?.displayName }
-                ?: if (StreamChoice.isSubstitute(id)) "Module" else null
-            if (!name.isNullOrBlank()) return name
-        }
-
-        // 5. Virtual bitchord://source?s=... playback URI
-        if (uri?.authority == "source") {
-            val configId = uri.getQueryParameter("s")
-            val name = configId?.let { SourceRegistry.config(it)?.displayName }
-            if (!name.isNullOrBlank()) return name
-            return "Unknown"
-        }
-
-        // 6. Non-prefixed mediaId fallback to recorded source if any
-        val recorded = NerdStats.sourceFor(id)
-        if (!recorded.isNullOrBlank()) return recorded
-
-        // 7. YouTube video ID
-        if (id.length == 11 || uri?.getQueryParameter("v") != null) {
-            return "YouTube"
-        }
-
-        return "Unknown"
+        return resolveSourceDisplayName(
+            mediaId = id,
+            isLocal = isLocalPlayback(id, mediaItem),
+            upgradeSourceConfigId = uri?.let { QualityUpgrade.forcedStream(it)?.sourceConfigId },
+            exactRecorded = NerdStats.exactSourceFor(id),
+            activeStream = activeStream,
+            hasSourceUri = uri?.authority == "source",
+            sourceUriConfigId = uri?.getQueryParameter("s"),
+            recordedSource = NerdStats.sourceFor(id),
+        )
     }
 
     private fun resolveLocalUri(mediaId: String, mediaItem: MediaItem?): Uri? {
