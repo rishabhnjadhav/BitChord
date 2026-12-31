@@ -26,7 +26,7 @@ import java.util.Locale
  *   Listening to BitChord          <- activityName, or the app's own name
  *   ┌────┐  Song title             <- details
  *   │art │  Artist                 <- state
- *   └────┘  Song title on hover    <- large_text
+ *   └────┘  Hi-Res Lossless · FLAC · 4608 kbps · 24-bit · 96 kHz
  *           ▁▁▁▁▁▁ 1:04 / 3:47     <- from the timestamps
  *   [ Listen on YouTube Music ]    <- button 1
  *   [ Visit BitChord           ]   <- button 2
@@ -122,10 +122,10 @@ class DiscordRPC(
                 ?.takeIf { it.startsWith("http") }
                 ?.let(RpcImage::ExternalImage),
             smallImage = null,
-            // Hovering the artwork names the currently playing song when the
-            // measured audio-quality line is enabled; with "Show Audio Quality"
-            // off it stays absent, matching the original RPC behavior.
-            largeText = artworkTooltip(song, audioQuality),
+            // The card's optional third information line. Kept absent for
+            // ordinary lossy streams so Discord only calls attention to a
+            // measured premium format.
+            largeText = audioQuality,
             smallText = null,
             buttons = if (buttonsList.isNotEmpty()) buttonsList else null,
             type = type,
@@ -158,14 +158,6 @@ class DiscordRPC(
 
         fun watchUrl(song: Song): String =
             "https://music.youtube.com/watch?v=${song.videoId}"
-
-        /**
-         * The album-artwork hover tooltip: the current song title whenever the
-         * measured audio-quality line is enabled, and absent otherwise just as
-         * the original quality-only tooltip was.
-         */
-        fun artworkTooltip(song: Song, audioQuality: String?): String? =
-            audioQuality?.let { song.title }
 
         /**
          * Resolves template variables in text.
