@@ -26,7 +26,7 @@ import java.util.Locale
  *   Listening to BitChord          <- activityName, or the app's own name
  *   ┌────┐  Song title             <- details
  *   │art │  Artist                 <- state
- *   └────┘  Hi-Res Lossless · FLAC · 4608 kbps · 24-bit · 96 kHz
+ *   └────┘  Song title on hover    <- large_text
  *           ▁▁▁▁▁▁ 1:04 / 3:47     <- from the timestamps
  *   [ Listen on YouTube Music ]    <- button 1
  *   [ Visit BitChord           ]   <- button 2
@@ -122,10 +122,8 @@ class DiscordRPC(
                 ?.takeIf { it.startsWith("http") }
                 ?.let(RpcImage::ExternalImage),
             smallImage = null,
-            // The card's optional third information line. Kept absent for
-            // ordinary lossy streams so Discord only calls attention to a
-            // measured premium format.
-            largeText = audioQuality,
+            // Hovering the artwork names the currently playing song.
+            largeText = song.title,
             smallText = null,
             buttons = if (buttonsList.isNotEmpty()) buttonsList else null,
             type = type,
