@@ -122,10 +122,10 @@ class DiscordRPC(
                 ?.takeIf { it.startsWith("http") }
                 ?.let(RpcImage::ExternalImage),
             smallImage = null,
-            // Hovering the artwork names the currently playing song. The
-            // measured quality line is never used here, even when it is
-            // available or "Show Audio Quality" is off.
-            largeText = artworkTooltip(song),
+            // Hovering the artwork names the currently playing song when the
+            // measured audio-quality line is enabled; with "Show Audio Quality"
+            // off it stays absent, matching the original RPC behavior.
+            largeText = artworkTooltip(song, audioQuality),
             smallText = null,
             buttons = if (buttonsList.isNotEmpty()) buttonsList else null,
             type = type,
@@ -159,8 +159,13 @@ class DiscordRPC(
         fun watchUrl(song: Song): String =
             "https://music.youtube.com/watch?v=${song.videoId}"
 
-        /** The album-artwork hover tooltip: always the current song title. */
-        fun artworkTooltip(song: Song): String = song.title
+        /**
+         * The album-artwork hover tooltip: the current song title whenever the
+         * measured audio-quality line is enabled, and absent otherwise just as
+         * the original quality-only tooltip was.
+         */
+        fun artworkTooltip(song: Song, audioQuality: String?): String? =
+            audioQuality?.let { song.title }
 
         /**
          * Resolves template variables in text.
